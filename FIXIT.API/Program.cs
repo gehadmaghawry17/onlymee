@@ -1,15 +1,25 @@
 
-using System.Threading.Tasks;
+using FIXIT.BLL.Identity.AuthService;
+using FIXIT.BLL.Identity.Service.Contract;
 using FIXIT.BLL.Mapping;
 using FIXIT.BLL.Repositories.IRepo;
 using FIXIT.BLL.Repositories.Repo;
 using FIXIT.BLL.Services.Intrfaces;
 using FIXIT.BLL.Services.IService;
 using FIXIT.BLL.Services.Service;
-using FIXIT.DAL;
+using FIXIT.DAL._IdentityG;
 using FIXIT.DAL.Models;
 using Microsoft.EntityFrameworkCore;
+
+using FIXIT.DAL.Models.IdentityG;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using System.Threading.Tasks;
+
 using CraftsManService = FIXIT.BLL.Services.Service.CraftsManService;
+using FIXIT.DAL._Identity;
+using FIXIT.DAL;
 
 namespace FIXIT.API
 {
@@ -30,7 +40,32 @@ namespace FIXIT.API
                 options.UseLazyLoadingProxies().UseSqlServer(builder.Configuration.GetConnectionString("FixItConnectionString"));
             });
 
+            #region Connection String
+            builder.Services.AddDbContext<FixItDbContext>(options =>
+            {
+                options.UseLazyLoadingProxies().UseSqlServer(builder.Configuration.GetConnectionString("FixItConnectionString"));
+            });
+            builder.Services.AddDbContext<ApplicationIdentityDbContext>(options =>
+                 options.UseSqlServer(builder.Configuration.GetConnectionString("IdentityConnectionString")));
+            #endregion
 
+            #region Gehad Identity
+            builder.Services.AddDbContext<ApplicationIdentityDbContext>(options =>
+            {
+                options.UseSqlServer(builder.Configuration.GetConnectionString("IdentityConnectionString"));
+            });
+            builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+            {
+                //options.Password.RequiredUniqueChars = 2;
+                //options.Password.RequireDigit = true;
+                //options.Password.RequireLowercase = true;
+                //options.Password.RequireUppercase = true;
+
+            })//Register service in DI Container
+                   .AddEntityFrameworkStores<ApplicationIdentityDbContext>();
+
+            builder.Services.AddScoped(typeof(IAuthService), typeof(AuthService));
+            #endregion
 
             #region injection
 
@@ -59,9 +94,17 @@ namespace FIXIT.API
             var services = scope.ServiceProvider;
             var context = services.GetRequiredService<FixItDbContext>();
             var logger = services.GetRequiredService<ILogger<Program>>();
+            #region Gehad
+            var _identityDbcontext = services.GetRequiredService<ApplicationIdentityDbContext>();
+            #endregion
+
             try
             {
                 await context.Database.MigrateAsync();
+                await _identityDbcontext.Database.MigrateAsync(); //Update-DateBase
+                var _userManger = services.GetRequiredService<UserManager<ApplicationUser>>();
+                await ApplicationIdentityDbContextSeed.SeedUserAsync(_userManger);
+            
             }
             catch (Exception ex)
             {
